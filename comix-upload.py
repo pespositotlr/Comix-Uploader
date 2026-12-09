@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-comix-upload — chapter uploader for comix.to (falls back to comix.ws if comix.to is down)
+comix-upload — chapter uploader for comix.to (falls back to comix.ws, comix.li, then comix.st, if comix.to is down)
 
 Logs in with the comix.to cookies from your Firefox profile (or a cookies.txt),
 then uploads chapter archives through the site's own 3-step upload API
@@ -39,9 +39,9 @@ import requests
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 # Domains to try, in order; the first one that loads is used for the whole run.
-# comix.to started moving to comix.ws in 2026-12 (mycomix.info lists the live ones).
-# config.ini can override this with: sites = comix.to, comix.ws
-DEFAULT_SITES  = ("comix.to", "comix.ws")
+# comix.to started moving to comix.ws / comix.li / comix.st in 2026-12 (mycomix.info lists the live ones).
+# config.ini can override this with: sites = comix.to, comix.ws, comix.li, comix.st
+DEFAULT_SITES  = ("comix.to", "comix.ws", "comix.li", "comix.st")
 SITE           = "https://comix.to"     # set by pick_site()
 COOKIE_DOMAIN  = "comix.to"             # set by pick_site()
 SCRIPT_DIR     = os.path.dirname(os.path.abspath(__file__))
