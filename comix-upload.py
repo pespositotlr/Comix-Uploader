@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-comix-upload — chapter uploader for comix.to (falls back to comix.ws, comix.li, then comix.st, if comix.to is down)
+comix-upload — chapter uploader for comix.to (falls back to the mirrors listed on mycomix.info if comix.to is down)
 
 Logs in with the comix.to cookies from your Firefox profile (or a cookies.txt),
 then uploads chapter archives through the site's own 3-step upload API
@@ -38,10 +38,14 @@ import requests
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-# Domains to try, in order; the first one that loads is used for the whole run.
-# comix.to started moving to comix.ws / comix.li / comix.st in 2026-12 (mycomix.info lists the live ones).
-# config.ini can override this with: sites = comix.to, comix.ws, comix.li, comix.st
+# Domains to try, in order; the first one that loads is used for the whole run (every
+# mirror shares the same account and chapters, so one upload is enough).
+# comix.to started moving away in 2026-12. The hub page lists the official mirrors that
+# currently work; it's read on every run and its domains are tried after comix.to, then
+# these built-in ones in case the hub itself is down.
+# config.ini can replace all of this with a fixed list: sites = comix.ws, comix.li
 DEFAULT_SITES  = ("comix.to", "comix.ws", "comix.li", "comix.st")
+HUB_URL        = "https://mycomix.info/"
 SITE           = "https://comix.to"     # set by pick_site()
 COOKIE_DOMAIN  = "comix.to"             # set by pick_site()
 SCRIPT_DIR     = os.path.dirname(os.path.abspath(__file__))
@@ -194,12 +198,41 @@ def site_problem(domain, ua):
     return None
 
 
+def bare_domain(d):
+    return d.strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0]
+
+
+def hub_domains(ua):
+    """Official mirror domains listed on the hub page (its "Copy address" buttons), or []."""
+    hub = bare_domain(HUB_URL)
+    try:
+        r = requests.get(HUB_URL, headers={"User-Agent": ua}, timeout=20)
+        r.raise_for_status()
+    except requests.RequestException as e:
+        print(dim(f"  {hub} didn't load ({type(e).__name__}); using the built-in domain list"))
+        return []
+    found = []
+    for url in re.findall(r'data-copy="(https?://[^"]+)"', r.text):
+        d = bare_domain(url)
+        if d and d != hub and d not in found:
+            found.append(d)
+    if not found:
+        print(dim(f"  no domains found on {hub}; using the built-in domain list"))
+    return found
+
+
 def pick_site(cfg):
     """Use the first domain in the list that loads; sets SITE and COOKIE_DOMAIN."""
     global SITE, COOKIE_DOMAIN
-    domains = [d.strip().lower().removeprefix("https://").removeprefix("http://").strip("/")
-               for d in (cfg.get("sites") or ",".join(DEFAULT_SITES)).split(",") if d.strip()]
-    ua, chosen = cfg.get("user_agent") or DEFAULT_UA, None
+    ua = cfg.get("user_agent") or DEFAULT_UA
+    if cfg.get("sites"):
+        domains = [bare_domain(d) for d in cfg["sites"].split(",") if d.strip()]
+    else:
+        domains = []
+        for d in (DEFAULT_SITES[0], *hub_domains(ua), *DEFAULT_SITES[1:]):
+            if d not in domains:
+                domains.append(d)
+    chosen = None
     for d in domains:
         why = site_problem(d, ua)
         if why is None:

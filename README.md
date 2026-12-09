@@ -11,10 +11,11 @@ Features:
 - Logs in with the comix.to cookies from your Firefox profile, no password needed
 - `--list-uploads` shows each upload's review status; `--delete` removes one
 - Prints `FINAL_URL: ...` per chapter for release scripts
-- Falls back to the [comix.ws](https://comix.ws), [comix.li](https://comix.li) and
-  [comix.st](https://comix.st) mirrors (in that order) when comix.to doesn't load or
-  redirects to its "domain move" page (log in to each in Firefox; `sites` in config.ini
-  changes the list)
+- Falls back to the official mirrors listed on [mycomix.info](https://mycomix.info/)
+  (read on every run; comix.ws / comix.li / comix.st as a built-in list if the hub is down)
+  when comix.to doesn't load or redirects to its "domain move" page. All mirrors share the
+  same account and chapters, so each chapter is uploaded once, to the first one that loads.
+  Log in to each mirror in Firefox; `sites` in config.ini sets a fixed list instead.
 
 New uploads go into comix.to's review queue (`pending`) before they're public.
 

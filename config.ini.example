@@ -15,9 +15,11 @@ group_name =
 cookie_source = firefox
 cookies_file  = cookies.txt
 
-; Optional: domains to try, in order. The first one that loads (and doesn't redirect to the
-; "domain move" page) is used; log in to each one in Firefox. Default: comix.to, comix.ws, comix.li, comix.st
-; sites = comix.to, comix.ws, comix.li, comix.st
+; Optional: a fixed list of domains to try, in order. The first one that loads (and doesn't
+; redirect to the "domain move" page) is used; log in to each one in Firefox.
+; Default (no sites line): comix.to, then the mirrors listed on mycomix.info, then
+; comix.ws, comix.li, comix.st in case the hub is down.
+; sites = comix.ws, comix.li, comix.st
 
 ; Optional: a specific Firefox profile folder, and a User-Agent override.
 ; firefox_profile = C:\Users\you\AppData\Roaming\Mozilla\Firefox\Profiles\xxxx.default-release
