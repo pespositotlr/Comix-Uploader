@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-comix-upload — chapter uploader for comix.to
+comix-upload — chapter uploader for comix.to (falls back to comix.ws if comix.to is down)
 
 Logs in with the comix.to cookies from your Firefox profile (or a cookies.txt),
 then uploads chapter archives through the site's own 3-step upload API
@@ -38,8 +38,12 @@ import requests
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-SITE           = "https://comix.to"
-COOKIE_DOMAIN  = "comix.to"
+# Domains to try, in order; the first one that loads is used for the whole run.
+# comix.to started moving to comix.ws in 2026-12 (mycomix.info lists the live ones).
+# config.ini can override this with: sites = comix.to, comix.ws
+DEFAULT_SITES  = ("comix.to", "comix.ws")
+SITE           = "https://comix.to"     # set by pick_site()
+COOKIE_DOMAIN  = "comix.to"             # set by pick_site()
 SCRIPT_DIR     = os.path.dirname(os.path.abspath(__file__))
 IMAGE_EXTS     = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif"}
 ARCHIVE_EXTS   = {".zip", ".cbz", ".cbr", ".rar", ".7z"}
@@ -170,6 +174,46 @@ class ComixError(Exception):
     pass
 
 
+def site_problem(domain, ua):
+    """None if https://<domain>/ loads normally, else a short reason why not."""
+    try:
+        r = requests.get(f"https://{domain}/", headers={"User-Agent": ua},
+                         timeout=20, allow_redirects=False)
+    except requests.RequestException as e:
+        return f"didn't load ({type(e).__name__})"
+    if 300 <= r.status_code < 400:
+        loc = r.headers.get("Location", "")
+        if "domain-move" in loc:
+            return "redirects to its 'domain move' page"
+        host = re.match(r"https?://([^/]+)", loc)
+        if host and host.group(1).lower() not in (domain, "www." + domain):
+            return f"redirects to {host.group(1)}"
+        return None
+    if r.status_code >= 400:
+        return f"HTTP {r.status_code}"
+    return None
+
+
+def pick_site(cfg):
+    """Use the first domain in the list that loads; sets SITE and COOKIE_DOMAIN."""
+    global SITE, COOKIE_DOMAIN
+    domains = [d.strip().lower().removeprefix("https://").removeprefix("http://").strip("/")
+               for d in (cfg.get("sites") or ",".join(DEFAULT_SITES)).split(",") if d.strip()]
+    ua, chosen = cfg.get("user_agent") or DEFAULT_UA, None
+    for d in domains:
+        why = site_problem(d, ua)
+        if why is None:
+            chosen = d
+            break
+        print(yellow(f"  {d} {why}; trying the next domain..."))
+    if chosen is None:
+        chosen = domains[0]
+        print(yellow(f"  No domain loaded; trying {chosen} anyway."))
+    elif chosen != domains[0]:
+        print(yellow(f"  Using {chosen}"))
+    SITE, COOKIE_DOMAIN = f"https://{chosen}", chosen
+
+
 def make_session(cfg, need_login=True):
     s = requests.Session()
     s.headers["User-Agent"] = cfg.get("user_agent") or DEFAULT_UA
@@ -220,7 +264,7 @@ def whoami(s):
     user = api(s, "GET", "/api/v1/user")
     if not user:
         raise ComixError(
-            "Not logged in: the cookies didn't give a comix.to session.\n"
+            f"Not logged in: the cookies didn't give a {COOKIE_DOMAIN} session.\n"
             f"Log in to {SITE} in Firefox (or refresh cookies.txt) and try again.")
     return user
 
@@ -271,7 +315,7 @@ def upload_archive(s, manga_id, group_id, number, volume, title, official,
     """
     total = len(data) if isinstance(data, (bytes, bytearray)) else os.path.getsize(data)
     if total > MAX_BYTES:
-        raise ComixError(f"Archive is {format_size(total)}; comix.to allows up to 1 GB.")
+        raise ComixError(f"Archive is {format_size(total)}; {COOKIE_DOMAIN} allows up to 1 GB.")
 
     body = {
         "manga_id":    manga_id,
@@ -466,6 +510,7 @@ def main():
     group_id = args.group if args.group is not None else int(cfg.get("group_id") or 0)
 
     try:
+        pick_site(cfg)
         if args.group_titles:
             if not group_id:
                 raise ComixError("Set group_id in config.ini or pass --group.")
@@ -558,7 +603,7 @@ def main():
                 skipped += 1
                 continue
             if not prev and latest is not None and ch <= float(latest):
-                print(yellow(f"  note: comix.to already lists up to Ch.{latest}; "
+                print(yellow(f"  note: {COOKIE_DOMAIN} already lists up to Ch.{latest}; "
                              f"Ch.{num_str(ch)} may already be on the site from an earlier import"))
             action = f"replace upload {prev['id']}" if prev else "upload"
             if args.dry_run:
@@ -585,7 +630,7 @@ def main():
 
         if not args.dry_run:
             print(bold(f"\n{done} uploaded, {skipped} skipped, {failed} failed.")
-                  + dim("  New uploads wait for comix.to review."))
+                  + dim(f"  New uploads wait for {COOKIE_DOMAIN} review."))
         sys.exit(1 if failed else 0)
 
     except ComixError as e:

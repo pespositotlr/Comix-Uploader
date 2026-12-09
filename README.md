@@ -11,6 +11,9 @@ Features:
 - Logs in with the comix.to cookies from your Firefox profile, no password needed
 - `--list-uploads` shows each upload's review status; `--delete` removes one
 - Prints `FINAL_URL: ...` per chapter for release scripts
+- Falls back to the [comix.ws](https://comix.ws) mirror when comix.to doesn't load or
+  redirects to its "domain move" page (log in to both in Firefox; `sites` in config.ini
+  changes the list)
 
 New uploads go into comix.to's review queue (`pending`) before they're public.
 
